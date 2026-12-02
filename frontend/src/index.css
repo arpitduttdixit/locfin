@@ -1,0 +1,223 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './shadcn-tailwind.css';
+@import '@fontsource-variable/inter';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --font-heading: var(--font-sans);
+  --font-sans: 'Inter Variable', sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #f5f4f8;
+  --foreground: #201d33;
+  --card: #ffffff;
+  --card-foreground: #201d33;
+  --popover: #ffffff;
+  --popover-foreground: #201d33;
+  --primary: #4338a6;
+  --primary-foreground: #ffffff;
+  --secondary: #eeecf5;
+  --secondary-foreground: #30294a;
+  --muted: #efedf5;
+  --muted-foreground: #605a71;
+  --success: oklch(0.42 0.11 160);
+  --warning: oklch(0.43 0.1 65);
+  --info: oklch(0.43 0.12 255);
+  --accent: #ede9fb;
+  --accent-foreground: #332681;
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: #dfdbe9;
+  --input: #d8d3e5;
+  --ring: #7061c8;
+  --chart-1: #5c4aba;
+  --chart-2: #087f71;
+  --chart-3: #9d5b1b;
+  --chart-4: #a13e73;
+  --chart-5: #5060a0;
+  --radius: 0.625rem;
+  --sidebar: #f9f8fc;
+  --sidebar-foreground: #29253c;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: #eae5fb;
+  --sidebar-accent-foreground: #352786;
+  --sidebar-border: #e0dbea;
+  --sidebar-ring: #7061c8;
+}
+
+.dark {
+  --background: #15131f;
+  --foreground: #f3f0fa;
+  --card: #1e1a2a;
+  --card-foreground: #f3f0fa;
+  --popover: #242033;
+  --popover-foreground: #f3f0fa;
+  --primary: #c4b7ff;
+  --primary-foreground: #24194d;
+  --secondary: #2b253a;
+  --secondary-foreground: #f3f0fa;
+  --muted: #2b253a;
+  --muted-foreground: #b8b0c8;
+  --success: oklch(0.77 0.14 160);
+  --warning: oklch(0.8 0.12 80);
+  --info: oklch(0.76 0.1 255);
+  --accent: #382d50;
+  --accent-foreground: #ece5ff;
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: #383147;
+  --input: #473c58;
+  --ring: #b09af9;
+  --chart-1: #bba9fb;
+  --chart-2: #69cfb6;
+  --chart-3: #e3ac77;
+  --chart-4: #e898bd;
+  --chart-5: #a8b9f2;
+  --sidebar: #1a1727;
+  --sidebar-foreground: #f3f0fa;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: #382c55;
+  --sidebar-accent-foreground: #eee6ff;
+  --sidebar-border: #342b43;
+  --sidebar-ring: #b09af9;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter Variable', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--border);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Privacy / Discreet Mode Styling with Hover-to-Peek */
+.privacy-mode .privacy-blur {
+  filter: blur(8px) !important;
+  user-select: none !important;
+  transition: filter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.privacy-mode .privacy-blur:hover {
+  filter: blur(0px) !important;
+}
+
+.privacy-mode .privacy-mask {
+  display: inline-block;
+  letter-spacing: 0.15em;
+  font-family: monospace;
+}
+
+::selection {
+  background: color-mix(in oklch, var(--primary), transparent 75%);
+}
+input,
+textarea {
+  caret-color: var(--primary);
+}
+html {
+  scrollbar-color: var(--muted-foreground) var(--background);
+  scroll-padding-top: 5rem;
+}
+
+/* Keep state feedback while removing spatial motion for motion-sensitive users. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-out,
+  .animate-pulse {
+    animation: none;
+  }
+  .animate-spin {
+    animation: none;
+  }
+  .transition-all,
+  .transition-transform {
+    transition-property: color, background-color, border-color, opacity;
+  }
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'] {
+    animation: none;
+  }
+}
+
+/* Compact desktop controls become comfortable touch targets on phones. */
+@media (pointer: coarse) {
+  [data-slot='button'],
+  [data-slot='toggle'],
+  [data-slot='toggle-group-item'],
+  [data-slot='select-trigger'],
+  [data-slot='tabs-trigger'],
+  [data-sidebar='menu-button'] {
+    min-height: 2.75rem;
+  }
+  [data-slot='button'][aria-label] {
+    min-width: 2.75rem;
+  }
+}
+
+.locfin-overview-heading {
+  background: linear-gradient(115deg, var(--accent) 0%, var(--card) 78%);
+}

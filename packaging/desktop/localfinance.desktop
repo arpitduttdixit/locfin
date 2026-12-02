@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Locfin
+Comment=Offline personal finance
+Exec=locfin-desktop
+Icon=locfin
+Terminal=false
+Categories=Office;Finance;
