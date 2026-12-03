@@ -14,15 +14,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { QueryError } from '@/components/ui/query-state'
-import { Field, FieldLabel, FieldGroup } from '@/components/ui/field'
-import React, { useState, useMemo, useEffect, useCallback, useId } from 'react'
+import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useSearch, useNavigate } from '@tanstack/react-router'
 import {
   CATEGORY_TRANSFERS_ID,
@@ -35,11 +34,7 @@ import {
   fetchAccounts,
   fetchCategories,
   fetchTransactions,
-  fetchTransaction,
   fetchStatements,
-  createRule,
-  reapplyRules,
-  updateTransaction,
 } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import {
@@ -56,16 +51,12 @@ import {
   Calendar as CalendarIcon,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
-  CheckCircle2,
-  Plus,
   X,
   Download,
   Building2,
   TrendingDown,
   TrendingUp,
   Wallet,
-  Save,
   RefreshCw,
   Eye,
 } from 'lucide-react'
@@ -90,18 +81,11 @@ import {
   SelectValue,
   SelectGroup,
 } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
-import { CopyButton } from '@/components/ui/copy-button'
 import { MerchantAvatar } from '@/components/ui/merchant-avatar'
 import { PrivacyAmount } from '@/components/ui/privacy-amount'
+import { TransactionDetailsDialog } from '@/components/transactions/TransactionDetailsDialog'
+import { useTransactionUpdate } from '@/hooks/use-transaction-update'
 
 function formatISODate(d: Date): string {
   const yyyy = d.getFullYear()
@@ -175,7 +159,6 @@ const columnHelper = createColumnHelper<Transaction>()
 const PAGE_SIZE_OPTIONS = [25, 50, 100]
 
 export const TransactionTable: React.FC = () => {
-  const fieldId = useId()
   const searchParams = useSearch({ strict: false }) as TransactionsSearchParams
   const navigate = useNavigate()
 
@@ -330,117 +313,16 @@ export const TransactionTable: React.FC = () => {
     queryFn: fetchCategories,
   })
 
-  const queryClient = useQueryClient()
-  const [showQuickRuleModal, setShowQuickRuleModal] = useState(false)
-  const [quickRulePattern, setQuickRulePattern] = useState('')
-  const [quickRuleField, setQuickRuleField] = useState('cleaned_payee')
-  const [quickRuleCategory, setQuickRuleCategory] = useState('')
-  const [quickRuleSuccessMsg, setQuickRuleSuccessMsg] = useState('')
-
-  const createRuleQuickMutation = useMutation({
-    mutationFn: async () => {
-      await createRule({
-        match_field: quickRuleField,
-        match_type: 'CONTAINS',
-        match_pattern: quickRulePattern,
-        target_category_id: quickRuleCategory,
-        priority: 60,
-        is_active: true,
-      })
-      const res = await reapplyRules()
-      return res
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['rules'] })
-      queryClient.invalidateQueries({ queryKey: ['analytics'] })
-      setQuickRuleSuccessMsg(`Rule created! Re-categorized ${data.updated_count} transactions.`)
-      setTimeout(() => {
-        setQuickRuleSuccessMsg('')
-        setShowQuickRuleModal(false)
-      }, 2000)
-    },
-  })
-
-  const [updatingTxId, setUpdatingTxId] = useState<string | null>(null)
   const [rulePromptTx, setRulePromptTx] = useState<{
     tx: Transaction
     newCategoryName: string
   } | null>(null)
-  const [editNotes, setEditNotes] = useState('')
-  const [editTags, setEditTags] = useState('')
-  const [isEditingDetails, setIsEditingDetails] = useState(false)
-  const [notesDirty, setNotesDirty] = useState(false)
-  const [tagsDirty, setTagsDirty] = useState(false)
-
-  useEffect(() => {
-    if (selectedTx) {
-      setEditNotes(selectedTx.notes || '')
-      setEditTags(selectedTx.tags || '')
-      setIsEditingDetails(false)
-      setNotesDirty(false)
-      setTagsDirty(false)
+  const updateTxMutation = useTransactionUpdate((tx) => {
+    if (tx.category_name && tx.cleaned_payee) {
+      setRulePromptTx({ tx, newCategoryName: tx.category_name })
     }
-  }, [selectedTx?.id])
-
-  const updateTxMutation = useMutation({
-    mutationFn: ({
-      id,
-      payload,
-    }: {
-      id: string
-      payload: import('@/lib/api').UpdateTransactionPayload
-    }) => updateTransaction(id, payload),
-    onMutate: ({ id }) => {
-      setUpdatingTxId(id)
-    },
-    onSuccess: (updatedTx, variables) => {
-      setUpdatingTxId(null)
-      queryClient.setQueryData(['transaction', updatedTx.id], updatedTx)
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['analytics'] })
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
-      setSelectedTx((current) => current?.id === updatedTx.id ? updatedTx : current)
-      if (selectedTx?.id === updatedTx.id && (variables.payload.notes !== undefined || variables.payload.tags !== undefined)) {
-        setEditNotes(updatedTx.notes || '')
-        setEditTags(updatedTx.tags || '')
-        setIsEditingDetails(false)
-        setNotesDirty(false)
-        setTagsDirty(false)
-      }
-      if (variables.payload.category_id && updatedTx.category_name && updatedTx.cleaned_payee) {
-        setRulePromptTx({ tx: updatedTx, newCategoryName: updatedTx.category_name })
-      }
-    },
-    onError: (err: any) => {
-      setUpdatingTxId(null)
-      console.error('Failed to update transaction:', err)
-    },
   })
-
-  const selectedRecord = useQuery({
-    queryKey: ['transaction', selectedTx?.id],
-    queryFn: () => fetchTransaction(selectedTx!.id),
-    enabled: !!selectedTx,
-    staleTime: 0,
-  })
-  useEffect(() => {
-    if (selectedRecord.data && !updateTxMutation.isPending) {
-      setSelectedTx((current) => current?.id === selectedRecord.data.id ? selectedRecord.data : current)
-    }
-  }, [selectedRecord.data, isEditingDetails, updateTxMutation.isPending])
-  useEffect(() => {
-    if (!notesDirty) setEditNotes(selectedTx?.notes || '')
-    if (!tagsDirty) setEditTags(selectedTx?.tags || '')
-  }, [selectedTx?.notes, selectedTx?.tags, notesDirty, tagsDirty])
-
-  const handleOpenQuickRule = (tx: Transaction, preferredCategoryId?: string) => {
-    setQuickRulePattern(tx.cleaned_payee || tx.raw_narration)
-    setQuickRuleField(tx.cleaned_payee ? 'cleaned_payee' : 'raw_narration')
-    setQuickRuleCategory(preferredCategoryId || tx.category_id || categoriesData?.[0]?.id || '')
-    setQuickRuleSuccessMsg('')
-    setShowQuickRuleModal(true)
-  }
+  const updatingTxId = updateTxMutation.isPending ? updateTxMutation.variables.id : null
 
   const { data, isLoading, isFetching, isPlaceholderData, isError, refetch } = useQuery({
     queryKey: [
@@ -1622,402 +1504,13 @@ export const TransactionTable: React.FC = () => {
         </div>
       </Card>
 
-      {/* Transaction Details Dialog */}
-      <Dialog open={!!selectedTx} onOpenChange={(open) => !open && setSelectedTx(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold flex items-center gap-2">
-              <Info className="size-4 text-primary" /> Transaction Details
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Complete raw metadata and parsed financial fields
-            </DialogDescription>
-          </DialogHeader>
-          {selectedTx && (
-            <div className="flex flex-col gap-3 pt-2 text-xs">
-              <div className="rounded-lg border p-3 bg-muted/30 flex flex-col gap-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">Amount:</span>
-                  <span className="font-bold font-mono text-base text-foreground">
-                    <PrivacyAmount
-                      amount={selectedTx.amount}
-                      prefix={selectedTx.tx_type === 'CREDIT' ? '+ ' : '- '}
-                      className={
-                        selectedTx.tx_type === 'CREDIT' ? 'text-success' : 'text-destructive'
-                      }
-                    />
-                  </span>
-                </div>
-                {selectedTx.splitwise_entry_id && <div className="flex justify-between items-center"><span>{selectedTx.is_split ? 'Split · your expense:' : 'Splitwise settlement · your expense:'}</span><PrivacyAmount amount={selectedTx.personal_expense_amount ?? 0} /></div>}
-                {selectedTx.running_balance !== undefined && selectedTx.running_balance !== null && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Running Balance:</span>
-                    <span className="font-mono text-xs font-semibold text-foreground">
-                      <PrivacyAmount amount={selectedTx.running_balance} />
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Date:</span>
-                  <span className="font-mono text-foreground">
-                    {formatDate(selectedTx.tx_date)}
-                  </span>
-                </div>
-                {selectedTx.value_date && selectedTx.value_date !== selectedTx.tx_date && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Value Date:</span>
-                    <span className="font-mono text-foreground">
-                      {formatDate(selectedTx.value_date)}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Type:</span>
-                  <Badge variant={selectedTx.tx_type === 'CREDIT' ? 'default' : 'secondary'}>
-                    {selectedTx.tx_type}
-                  </Badge>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Payment Mode:</span>
-                  <span className="font-medium text-foreground">{selectedTx.payment_mode}</span>
-                </div>
-                {selectedTx.account_name && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Account:</span>
-                    <span className="font-medium text-foreground">{selectedTx.account_name}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-muted-foreground flex items-center gap-1.5">
-                    Category:
-                    {selectedTx.is_manual_category && (
-                      <Badge variant="outline" className="px-1.5 py-0">
-                        Manual
-                      </Badge>
-                    )}
-                  </span>
-                  <Select
-                    value={selectedTx.category_id || 'UNSET'}
-                    onValueChange={(val) => {
-                      const newCatId = val === 'UNSET' ? '' : val
-                      updateTxMutation.mutate({
-                        id: selectedTx.id,
-                        payload: { category_id: newCatId },
-                      })
-                    }}
-                    disabled={updateTxMutation.isPending && updatingTxId === selectedTx.id}
-                  >
-                    <SelectTrigger
-                      aria-label="Select Category"
-                      className="h-8 w-48 sm:w-56 cursor-pointer"
-                    >
-                      <SelectValue placeholder="Select Category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="UNSET">
-                          <span className="text-muted-foreground italic">Uncategorized</span>
-                        </SelectItem>
-                        {categoriesData?.map((cat) => (
-                          <SelectItem key={cat.id} value={cat.id}>
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="size-2 rounded-full shrink-0"
-                                style={{ backgroundColor: cat.color_hex }}
-                              />
-                              <span>{cat.name}</span>
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {selectedTx.cleaned_payee && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Cleaned Payee:</span>
-                    <span className="font-semibold text-foreground">
-                      {selectedTx.cleaned_payee}
-                    </span>
-                  </div>
-                )}
-                {selectedTx.upi_vpa && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">UPI VPA:</span>
-                    <span className="font-mono text-foreground">{selectedTx.upi_vpa}</span>
-                  </div>
-                )}
-                {selectedTx.card_last4 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Card Swiped:</span>
-                    <span className="font-mono text-foreground">•••• {selectedTx.card_last4}</span>
-                  </div>
-                )}
-                {selectedTx.reference_number && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Ref / UTR:</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-foreground">
-                        {selectedTx.reference_number}
-                      </span>
-                      <CopyButton value={selectedTx.reference_number} label="Copy Ref / UTR" />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Raw Statement Narration
-                  </p>
-                  <CopyButton value={selectedTx.raw_narration} label="Copy Narration" />
-                </div>
-                <div className="p-2.5 rounded-md bg-muted font-mono text-[11px] text-foreground break-all border">
-                  {selectedTx.raw_narration}
-                </div>
-              </div>
-
-              {updateTxMutation.isError && updateTxMutation.variables?.id === selectedTx.id && (
-                <Alert variant="destructive"><AlertDescription>
-                  Could not save changes. Your draft is still here. Try Save again.
-                </AlertDescription></Alert>
-              )}
-              {/* Notes & Tags Editor */}
-              <div className="flex flex-col gap-2 pt-2 border-t">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Notes & Tags
-                  </p>
-                  {isEditingDetails && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-6 px-2.5 gap-1 cursor-pointer"
-                      disabled={updateTxMutation.isPending}
-                      onClick={() => {
-                        updateTxMutation.mutate({
-                          id: selectedTx.id,
-                          payload: { ...(notesDirty ? { notes: editNotes } : {}), ...(tagsDirty ? { tags: editTags } : {}) },
-                        })
-                      }}
-                    >
-                      <Save data-icon="inline-start" /> Save Notes & Tags
-                    </Button>
-                  )}
-                </div>
-                <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <Field>
-                    <FieldLabel
-                      htmlFor={`${fieldId}-1485`}
-                      className="text-[10px] text-muted-foreground block mb-0.5 font-medium"
-                    >
-                      Custom Notes
-                    </FieldLabel>
-                    <Input
-                      id={`${fieldId}-1485`}
-                      disabled={updateTxMutation.isPending}
-                      placeholder="Add private note..."
-                      className="h-8"
-                      value={isEditingDetails ? editNotes : selectedTx.notes || ''}
-                      onChange={(e) => {
-                        setIsEditingDetails(true)
-                        setNotesDirty(true)
-                        setEditNotes(e.target.value)
-                      }}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel
-                      htmlFor={`${fieldId}-1497`}
-                      className="text-[10px] text-muted-foreground block mb-0.5 font-medium"
-                    >
-                      Tags (comma-separated)
-                    </FieldLabel>
-                    <Input
-                      id={`${fieldId}-1497`}
-                      disabled={updateTxMutation.isPending}
-                      placeholder="e.g. tax, business, personal"
-                      className="h-8"
-                      value={isEditingDetails ? editTags : selectedTx.tags || ''}
-                      onChange={(e) => {
-                        setIsEditingDetails(true)
-                        setTagsDirty(true)
-                        setEditTags(e.target.value)
-                      }}
-                    />
-                  </Field>
-                </FieldGroup>
-              </div>
-
-              {/* Quick Action: Create Auto-Categorization Rule */}
-              <div className="pt-2 border-t flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={() => handleOpenQuickRule(selectedTx)}
-                  className="gap-1.5 w-full sm:w-auto cursor-pointer"
-                >
-                  <Sparkles data-icon="inline-start" className="text-primary-foreground" /> Create
-                  Auto-Rule from Payee
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Quick Auto-Rule Creation Dialog */}
-      <Dialog open={showQuickRuleModal} onOpenChange={setShowQuickRuleModal}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" /> Create Auto-Categorization Rule
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Future and existing transactions matching this pattern will be categorized
-              automatically
-            </DialogDescription>
-          </DialogHeader>
-
-          {quickRuleSuccessMsg ? (
-            <div className="py-6 flex flex-col items-center justify-center gap-2 text-center">
-              <CheckCircle2 className="size-8 text-success" />
-              <p className="text-xs font-semibold text-foreground">{quickRuleSuccessMsg}</p>
-            </div>
-          ) : (
-            <FieldGroup className="flex flex-col gap-3 py-2 text-xs">
-              <Field className="flex flex-col gap-1">
-                <FieldLabel htmlFor={`${fieldId}-1547`} className="font-semibold text-foreground">
-                  Target Field
-                </FieldLabel>
-                <Select
-                  value={quickRuleField}
-                  onValueChange={(val) => setQuickRuleField(val || 'cleaned_payee')}
-                >
-                  <SelectTrigger id={`${fieldId}-1547`} className="h-8.5">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="cleaned_payee">Cleaned Payee Name</SelectItem>
-                      <SelectItem value="raw_narration">Raw Statement Narration</SelectItem>
-                      <SelectItem value="upi_vpa">UPI VPA</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <Field className="flex flex-col gap-1">
-                <FieldLabel htmlFor={`${fieldId}-1560`} className="font-semibold text-foreground">
-                  Pattern / Match Keyword *
-                </FieldLabel>
-                <Input
-                  id={`${fieldId}-1560`}
-                  value={quickRulePattern}
-                  onChange={(e) => setQuickRulePattern(e.target.value)}
-                  className="h-8.5"
-                  placeholder="e.g. SWIGGY"
-                />
-              </Field>
-
-              <Field className="flex flex-col gap-1">
-                <FieldLabel htmlFor={`${fieldId}-1571`} className="font-semibold text-foreground">
-                  Assign Category *
-                </FieldLabel>
-                <Select
-                  value={quickRuleCategory}
-                  onValueChange={(val) => setQuickRuleCategory(val || '')}
-                >
-                  <SelectTrigger id={`${fieldId}-1571`} className="h-8.5">
-                    <SelectValue placeholder="Select Category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {categoriesData?.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <DialogFooter className="gap-2 pt-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowQuickRuleModal(false)}
-                  className="cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => createRuleQuickMutation.mutate()}
-                  disabled={
-                    createRuleQuickMutation.isPending ||
-                    !quickRulePattern.trim() ||
-                    !quickRuleCategory
-                  }
-                  className="gap-1.5 cursor-pointer"
-                >
-                  <Plus data-icon="inline-start" />
-                  {createRuleQuickMutation.isPending
-                    ? 'Saving & Applying...'
-                    : 'Create & Apply Rule'}
-                </Button>
-              </DialogFooter>
-            </FieldGroup>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Smart Rule Suggestion Floating Prompt */}
-      {rulePromptTx && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md rounded-xl border border-primary/30 bg-card p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2 text-primary font-semibold text-xs">
-              <Sparkles className="size-4" />
-              <span>Create Auto-Rule for Future Transactions?</span>
-            </div>
-            <Button
-              variant="ghost"
-              onClick={() => setRulePromptTx(null)}
-              className="cursor-pointer"
-            >
-              <X data-icon="inline-start" />
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-            You categorized this transaction as{' '}
-            <strong className="text-foreground">{rulePromptTx.newCategoryName}</strong>. Would you
-            like to automatically assign this category to all future transactions from{' '}
-            <strong className="text-foreground">{rulePromptTx.tx.cleaned_payee}</strong>?
-          </p>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 cursor-pointer"
-              onClick={() => setRulePromptTx(null)}
-            >
-              Dismiss
-            </Button>
-            <Button
-              size="sm"
-              className="h-7 gap-1.5 cursor-pointer"
-              onClick={() => {
-                handleOpenQuickRule(rulePromptTx.tx, rulePromptTx.tx.category_id)
-                setRulePromptTx(null)
-              }}
-            >
-              <Sparkles data-icon="inline-start" />
-              Create Rule
-            </Button>
-          </div>
-        </div>
-      )}
+      <TransactionDetailsDialog
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+        updateTxMutation={updateTxMutation}
+        rulePromptTx={rulePromptTx}
+        onDismissRulePrompt={() => setRulePromptTx(null)}
+      />
     </div>
   )
 }

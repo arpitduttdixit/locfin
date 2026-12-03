@@ -1,10 +1,12 @@
 import { cn } from '@/lib/utils'
 import { usePrivacy } from '@/components/privacy-provider'
 import { PageLoading, QueryError } from '@/components/ui/query-state'
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchAccounts, fetchAllTransactions, fetchTransactions } from '@/lib/api'
 import { Transaction, Account } from '@/types'
+import { TransactionDetailsDialog } from '@/components/transactions/TransactionDetailsDialog'
+import { useTransactionUpdate } from '@/hooks/use-transaction-update'
 import { formatDate, formatINR } from '@/lib/utils'
 import {
   Calendar as CalendarIcon,
@@ -97,6 +99,20 @@ export const CalendarView: React.FC = () => {
   }, [latestMonth, hasNavigated])
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null)
   const [daySearch, setDaySearch] = useState('')
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null)
+  const daySearchInput = useRef<HTMLInputElement>(null)
+  const transactionButton = useRef<HTMLButtonElement | null>(null)
+  const updateTxMutation = useTransactionUpdate()
+
+  const openTransaction = (tx: Transaction, button: HTMLButtonElement | null) => {
+    transactionButton.current = button
+    setSelectedTx(tx)
+  }
+
+  const closeDay = () => {
+    setSelectedTx(null)
+    setSelectedDayKey(null)
+  }
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
@@ -752,7 +768,7 @@ export const CalendarView: React.FC = () => {
       </Card>
 
       {/* DAY TRANSACTION INSPECTOR POPUP DIALOG */}
-      <Dialog open={!!selectedDayKey} onOpenChange={(open) => !open && setSelectedDayKey(null)}>
+      <Dialog open={!!selectedDayKey} onOpenChange={(open) => !open && closeDay()}>
         <DialogContent className="sm:max-w-4xl md:max-w-5xl w-[95vw] max-h-[90vh] flex flex-col p-6 overflow-hidden">
           <DialogHeader className="pb-3 border-b">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -833,6 +849,7 @@ export const CalendarView: React.FC = () => {
               <div className="relative flex-1 max-w-sm">
                 <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
                 <Input
+                  ref={daySearchInput}
                   aria-label="Search payee, narration, ref, mode"
                   placeholder="Search payee, narration, ref, mode..."
                   value={daySearch}
@@ -878,7 +895,11 @@ export const CalendarView: React.FC = () => {
                     {filteredSelectedDayTxs.map((tx) => {
                       const isCredit = tx.tx_type === 'CREDIT'
                       return (
-                        <TableRow key={tx.id} className="hover:bg-muted/40 text-xs">
+                        <TableRow
+                          key={tx.id}
+                          className="cursor-pointer hover:bg-muted/40 text-xs"
+                          onClick={(event) => openTransaction(tx, event.currentTarget.querySelector('button'))}
+                        >
                           <TableCell>
                             <Badge
                               variant={isCredit ? 'secondary' : 'outline'}
@@ -898,12 +919,22 @@ export const CalendarView: React.FC = () => {
                             </span>
                           </TableCell>
                           <TableCell className="max-w-xs">
-                            <div className="font-medium text-foreground truncate">
-                              {tx.cleaned_payee}
-                            </div>
-                            <div className="text-[10px] text-muted-foreground truncate font-mono mt-0.5">
-                              {tx.raw_narration}
-                            </div>
+                            <button
+                              type="button"
+                              className="block w-full cursor-pointer rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
+                              aria-haspopup="dialog"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openTransaction(tx, event.currentTarget)
+                              }}
+                            >
+                              <span className="block truncate font-medium text-foreground">
+                                {tx.cleaned_payee || 'View transaction details'}
+                              </span>
+                              <span className="block text-[10px] text-muted-foreground truncate font-mono mt-0.5">
+                                {tx.raw_narration}
+                              </span>
+                            </button>
                           </TableCell>
                           <TableCell className="font-mono text-muted-foreground text-[11px]">
                             {tx.account_name || 'Bank Account'}
@@ -931,10 +962,19 @@ export const CalendarView: React.FC = () => {
           </div>
 
           <DialogFooter className="border-t pt-3">
-            <Button variant="outline" size="sm" onClick={() => setSelectedDayKey(null)}>
+            <Button variant="outline" size="sm" onClick={closeDay}>
               Close
             </Button>
           </DialogFooter>
+
+          <TransactionDetailsDialog
+            transaction={selectedTx}
+            onClose={() => setSelectedTx(null)}
+            updateTxMutation={updateTxMutation}
+            finalFocus={() =>
+              transactionButton.current?.isConnected ? transactionButton.current : daySearchInput.current
+            }
+          />
         </DialogContent>
       </Dialog>
     </div>
